@@ -1,4 +1,4 @@
-# PT Exeed Indo Jaya — Project Dashboard
+# Project Dashboard
 
 SvelteKit 3 + TypeScript + Prisma 7 (SQLite).
 
