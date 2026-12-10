@@ -1,0 +1,166 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum Role {
+  GM
+  SALES
+  TECHNICAL
+  PROJECT_ADMIN
+  ADMIN
+}
+
+enum DealStatus {
+  OPEN
+  WON
+  LOST
+}
+
+enum Division {
+  INFRASTRUCTURE
+  NETWORK
+  CYBER_SECURITY
+}
+enum DocKind {
+  MOP
+  PRESENTATION
+}
+
+model User {
+  id           Int        @id @default(autoincrement())
+  email        String     @unique
+  name         String
+  passwordHash String
+  role         Role
+  division     Division? // TECHNICAL only
+  active       Boolean    @default(true)
+  createdAt    DateTime   @default(now())
+  sessions     Session[]
+  deals        Deal[]
+  documents    Document[]
+}
+
+model Session {
+  id        String   @id // sha256 of the cookie token
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+}
+
+model Deal {
+  id            Int        @id @default(autoincrement())
+  title         String
+  customer      String
+  site          String?
+  pic           String?
+  boqSubmittedAt DateTime? // set when Sales submits the priced BoQ; Technical edits are locked after that
+  status        DealStatus @default(OPEN)
+  ownerId       Int
+  owner         User       @relation(fields: [ownerId], references: [id])
+  createdAt     DateTime   @default(now())
+  divisions     DealDivision[]
+  boqItems      BoqItem[]
+  sowItems      SowItem[]
+  project       Project?
+}
+
+model BoqItem {
+  id            Int            @id @default(autoincrement())
+  dealId        Int
+  deal          Deal           @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  division      Division
+  partNo        String
+  description   String
+  qty           Int
+  unit          String         @default("pcs")
+  unitPrice     Int            @default(0) // whole currency units, no floats for money
+  deliveryItems DeliveryItem[]
+  workOrders    WorkOrder[]
+}
+
+model Project {
+  id             Int             @id @default(autoincrement())
+  name           String
+  dealId         Int             @unique
+  deal           Deal            @relation(fields: [dealId], references: [id])
+  status         String          @default("Pending") // see PROJECT_STATUSES
+  createdAt      DateTime        @default(now())
+  documents      Document[]
+  workOrders     WorkOrder[]
+  deliveryOrders DeliveryOrder[]
+}
+
+model SowItem {
+  id        Int       @id @default(autoincrement())
+  dealId    Int
+  deal      Deal      @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  division  Division
+  position  Int       @default(0)
+  phase     String    @default("")
+  group     String?
+  task      String
+  assignee  String?
+  startDate DateTime?
+  days      Int?
+  issue     String?
+  done      Boolean   @default(false) // ticked by technical
+  verified  Boolean   @default(false) // checked by project admin
+}
+
+model Document {
+  id           Int      @id @default(autoincrement())
+  projectId    Int
+  project      Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  kind         DocKind
+  filename     String
+  storedName   String
+  uploadedById Int
+  uploadedBy   User     @relation(fields: [uploadedById], references: [id])
+  createdAt    DateTime @default(now())
+}
+
+model WorkOrder {
+  id          Int       @id @default(autoincrement())
+  projectId   Int
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  description String
+  assignee    String
+  dueDate     DateTime?
+  done        Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  boqItems    BoqItem[] // items the assignee installs / maintains
+}
+
+model DeliveryOrder {
+  id        Int            @id @default(autoincrement())
+  projectId Int
+  project   Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  address   String
+  createdAt DateTime       @default(now())
+  items     DeliveryItem[]
+}
+
+model DeliveryItem {
+  id              Int           @id @default(autoincrement())
+  deliveryOrderId Int
+  deliveryOrder   DeliveryOrder @relation(fields: [deliveryOrderId], references: [id], onDelete: Cascade)
+  boqItemId       Int
+  boqItem         BoqItem       @relation(fields: [boqItemId], references: [id])
+  qty             Int
+}
+
+/// A technical division involved in a deal (Sales picks them); SOW exclusions are per division.
+model DealDivision {
+  id            Int      @id @default(autoincrement())
+  dealId        Int
+  deal          Deal     @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  division      Division
+  sowExclusions String? // newline-separated, from the SOW template
+
+  @@unique([dealId, division])
+}
